@@ -28,9 +28,15 @@ class Diffusion:
         return F.mse_loss(pred_noise, noise) # Calculate MSE loss between predicted noise and real noise
 
     @torch.no_grad()
-    def sample(self, model, n_samples, rgb=None, method="ddim", steps=50, cfg_scale=2.5):
+    def sample(self, model, n_samples, rgb=None, method="ddim", steps=50, cfg_scale=2.5,
+               initial_noise=None):
         """Generation: 'ddpm' (all steps) or 'ddim' (n steps)."""
-        x = torch.randn(n_samples, 3, 128, 128, device=self.device) # Always start with pure noise
+        if initial_noise is None:
+            x = torch.randn(n_samples, 3, 128, 128, device=self.device)
+        else:
+            if initial_noise.shape != (n_samples, 3, 128, 128):
+                raise ValueError("initial_noise must have shape [n_samples, 3, 128, 128]")
+            x = initial_noise.to(self.device).clone()
 
         # Generation using DDPM: Denoise through all timesteps from T-1 to 0
         if method == "ddpm":
