@@ -6,14 +6,12 @@ from PIL import Image
 from torch.utils.data import Dataset
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-class BirdDataset(Dataset):
+class ImageColorDataset(Dataset):
     def __init__(
         self,
-        data_dir="data/processed_128",
+        data_dir,
+        images_file,
         augment=True,
-        images_file=PROJECT_ROOT / "data/raw/CUB_200_2011/images.txt",
     ):
         self.image_dir = Path(data_dir)
         self.augment = augment
@@ -22,7 +20,7 @@ class BirdDataset(Dataset):
             self.image_dir / "colors.pt", map_location="cpu", weights_only=True
         )
         if self.colors.ndim != 2 or self.colors.shape[1] != 3:
-            raise ValueError("colors.pt:n needs to be [N, 3]")
+            raise ValueError("colors.pt needs to be [N, 3]")
 
         self.image_files = [None] * len(self.colors)
         for line in Path(images_file).read_text(encoding="utf-8").splitlines():
