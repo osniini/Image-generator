@@ -1,6 +1,6 @@
 """Crop CUB-200-2011 birds and extract a central, saturation-filtered RGB color.
 
-    uv run python src/preprocess.py
+    uv run python src/preprocess_birds.py
 
 """
 
@@ -122,6 +122,12 @@ def preprocess(dataset: Path, output: Path, min_saturation: float = 0.2) -> None
     temporary = output / "colors.pt.tmp"
     torch.save(colors, temporary)
     os.replace(temporary, output / "colors.pt")
+    manifest_temporary = output / "images.txt.tmp"
+    manifest_temporary.write_text(
+        "".join(f"{image_id} {images[image_id].as_posix()}\n" for image_id in image_ids),
+        encoding="utf-8",
+    )
+    os.replace(manifest_temporary, output / "images.txt")
     print(f"Saved {len(image_ids)} crops and {output / 'colors.pt'}")
     print(f"Squares capped by source image dimensions: {limited_squares}")
 
