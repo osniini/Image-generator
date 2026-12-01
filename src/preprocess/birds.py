@@ -1,24 +1,23 @@
 """Crop CUB-200-2011 birds and extract a central, saturation-filtered RGB color.
 
-    uv run python src/preprocess_birds.py
+    uv run python src/preprocess/birds.py
 
+Writes flat images/<id>.jpg paths, images.txt, and colors.pt.
 """
 
 from __future__ import annotations
 
 import argparse
 import math
-import os
 from pathlib import Path
 
-import numpy as np
-import torch
 from PIL import Image
 
+from common import PROJECT_ROOT, DatasetWriter, central_color, load_rgb
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
 DEFAULT_DATASET = PROJECT_ROOT / "data/raw/CUB_200_2011"
-DEFAULT_OUTPUT = PROJECT_ROOT / "data/processed_128"
+DEFAULT_OUTPUT = PROJECT_ROOT / "data/processed_birds_128"
 
 
 def read_images(path: Path) -> dict[int, Path]:
@@ -64,30 +63,6 @@ def square_crop(image: Image.Image, box: tuple[float, float, float, float]) -> I
     return image.crop((left, top, left + side, top + side))
 
 
-def central_color(crop: Image.Image, min_saturation: float) -> torch.Tensor:
-    """Mean RGB of saturated pixels in the centered 50% of crop area."""
-    width = max(1, round(crop.width * math.sqrt(0.5)))
-    height = max(1, round(crop.height * math.sqrt(0.5)))
-    left = (crop.width - width) // 2
-    top = (crop.height - height) // 2
-    right = left + width
-    bottom = top + height
-    pixels = np.asarray(crop.crop((left, top, right, bottom)), dtype=np.float32) / 255.0
-    maximum = pixels.max(axis=2)
-    minimum = pixels.min(axis=2)
-    saturation = np.divide(
-        maximum - minimum,
-        maximum,
-        out=np.zeros_like(maximum),
-        where=maximum > 0,
-    )
-    selected = pixels[saturation >= min_saturation]
-    # White, gray, and black birds can have no saturated pixels at all.
-    if selected.size == 0:
-        selected = pixels.reshape(-1, 3)
-    return torch.from_numpy(selected.mean(axis=0).astype(np.float32))
-
-
 def preprocess(dataset: Path, output: Path, min_saturation: float = 0.2) -> None:
     images = read_images(dataset / "images.txt")
     boxes = read_boxes(dataset / "bounding_boxes.txt")
@@ -98,36 +73,24 @@ def preprocess(dataset: Path, output: Path, min_saturation: float = 0.2) -> None
     if image_ids != list(range(1, len(image_ids) + 1)):
         raise ValueError("Image IDs must be consecutive from 1 for colors.pt row indexing")
 
-    output.mkdir(parents=True, exist_ok=True)
-    colors = torch.empty((len(image_ids), 3), dtype=torch.float32)
+    writer = DatasetWriter(output)
     limited_squares = 0
     for image_id in image_ids:
         source = dataset / "images" / images[image_id]
-        destination = output / images[image_id]
-        with Image.open(source) as original:
-            # Annotations use the stored image's pixel coordinates.
-            image = original.convert("RGB")
-            _, _, box_width, box_height = boxes[image_id]
-            if math.ceil(max(box_width, box_height) * 1.10 - 1e-9) > min(image.size):
-                limited_squares += 1
-            crop = square_crop(image, boxes[image_id])
-            colors[image_id - 1] = central_color(crop, min_saturation)
-            resized = crop.resize((128, 128), Image.Resampling.LANCZOS)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            resized.save(destination, quality=95)
+        # Bounding boxes use stored pixel coordinates, before EXIF rotation.
+        image = load_rgb(source, correct_orientation=False)
+        _, _, box_width, box_height = boxes[image_id]
+        if math.ceil(max(box_width, box_height) * 1.10 - 1e-9) > min(image.size):
+            limited_squares += 1
+        crop = square_crop(image, boxes[image_id])
+        color = central_color(crop, min_saturation)
+        resized = crop.resize((128, 128), Image.Resampling.LANCZOS)
+        writer.add_image(resized, f"{image_id:06d}.jpg", color=color)
 
         if image_id % 1000 == 0:
             print(f"Processed {image_id}/{len(image_ids)} images", flush=True)
 
-    temporary = output / "colors.pt.tmp"
-    torch.save(colors, temporary)
-    os.replace(temporary, output / "colors.pt")
-    manifest_temporary = output / "images.txt.tmp"
-    manifest_temporary.write_text(
-        "".join(f"{image_id} {images[image_id].as_posix()}\n" for image_id in image_ids),
-        encoding="utf-8",
-    )
-    os.replace(manifest_temporary, output / "images.txt")
+    writer.finish()
     print(f"Saved {len(image_ids)} crops and {output / 'colors.pt'}")
     print(f"Squares capped by source image dimensions: {limited_squares}")
 

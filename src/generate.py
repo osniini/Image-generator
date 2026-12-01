@@ -1,6 +1,6 @@
 """Generate images from a trained checkpoint.
 
-Example: uv run python src/generate.py --data-dir data/processed_128 --color '#665c4d' --count 4
+Example: uv run python src/generate.py --data-dir data/processed_birds_128 --color '#665c4d' --count 4
 Add --save-evolution to save every DDIM step and its clean-image prediction.
 """
 
@@ -93,7 +93,7 @@ def main():
     parser.add_argument("--data-dir", type=Path, required=True,
                         help="processed training dataset to check for similar images")
     parser.add_argument("--images-file", type=Path,
-                        help="reference manifest (default: data-dir/images.txt; CUB manifest for processed_128)")
+                        help="reference manifest (default: data-dir/images.txt)")
     args = parser.parse_args()
     if args.count < 1 or args.steps < 2 or args.steps > 1000:
         parser.error("count must be positive and steps must be between 2 and 1000")
@@ -102,8 +102,6 @@ def main():
     if not args.checkpoint.is_file():
         parser.error(f"checkpoint not found: {args.checkpoint}")
     images_file = args.images_file or args.data_dir / "images.txt"
-    if args.images_file is None and args.data_dir.resolve() == (PROJECT_ROOT / "data/processed_128").resolve():
-        images_file = PROJECT_ROOT / "data/raw/CUB_200_2011/images.txt"
     if not images_file.is_file():
         parser.error(f"reference manifest not found: {images_file}")
     dataset = ImageColorDataset(args.data_dir, images_file, augment=False)

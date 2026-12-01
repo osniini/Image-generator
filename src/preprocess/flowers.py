@@ -1,27 +1,18 @@
 """Prepare Oxford Flowers-17 images for color-conditioned training.
 
-Run with: uv run python src/preprocess_flowers.py
+Run with: uv run python src/preprocess/flowers.py
 """
 
 import argparse
-import os
 from pathlib import Path
 
 import numpy as np
 import torch
-from PIL import Image
+
+from common import PROJECT_ROOT, DatasetWriter, find_images, prepare_square_image
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INPUT = PROJECT_ROOT / "data/raw/flowers17/jpg"
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
-
-
-def center_square(image):
-    side = min(image.size)
-    left = (image.width - side) // 2
-    top = (image.height - side) // 2
-    return image.crop((left, top, left + side, top + side))
 
 
 def petal_color(image):
@@ -49,30 +40,13 @@ def petal_color(image):
 
 
 def preprocess(input_dir, output_dir, size=128):
-    files = sorted(path for path in input_dir.iterdir()
-                   if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
-    if not files:
-        raise ValueError(f"No images found in {input_dir}")
-
-    images_dir = output_dir / "images"
-    images_dir.mkdir(parents=True, exist_ok=True)
-    colors = torch.empty((len(files), 3), dtype=torch.float32)
-    lines = []
-    for row, source in enumerate(files):
-        destination = images_dir / source.name
-        with Image.open(source) as original:
-            image = center_square(original.convert("RGB")).resize((size, size), Image.Resampling.LANCZOS)
-            colors[row] = petal_color(image)
-            image.save(destination, quality=95)
-        lines.append(f"{row + 1} images/{source.name}")
-
-    color_temp = output_dir / "colors.pt.tmp"
-    manifest_temp = output_dir / "images.txt.tmp"
-    torch.save(colors, color_temp)
-    manifest_temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.replace(color_temp, output_dir / "colors.pt")
-    os.replace(manifest_temp, output_dir / "images.txt")
-    print(f"Saved {len(lines)} flower images to {output_dir}")
+    files = find_images(input_dir)
+    writer = DatasetWriter(output_dir)
+    for source in files:
+        image = prepare_square_image(source, size, correct_orientation=False)
+        writer.add_image(image, source.name, color=petal_color(image))
+    writer.finish()
+    print(f"Saved {len(writer)} flower images to {output_dir}")
 
 
 def main():
