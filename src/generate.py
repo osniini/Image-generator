@@ -1,6 +1,6 @@
 """Generate images from a trained checkpoint.
 
-Example: uv run python src/generate.py --data-dir data/processed_birds_128 --color '#665c4d' --count 4
+Example: uv run python src/generate.py --checkpoint models/birds.pt --color '#665c4d' --count 4
 Add --save-evolution to save every DDIM step and its clean-image prediction.
 """
 
@@ -12,8 +12,6 @@ import torch
 from PIL import Image, ImageDraw
 
 from diffusion import Diffusion
-from dataset import ImageColorDataset
-from similarity import save_similarity_preview
 from unet import UNet
 
 
@@ -71,7 +69,6 @@ class DDIMEvolutionPreview:
         for index, canvas in enumerate(self.canvases):
             suffix = f"_{index + 1:03d}" if len(self.canvases) > 1 else ""
             path = self.output.with_name(f"{self.output.stem}_evolution{suffix}.png")
-            path.parent.mkdir(parents=True, exist_ok=True)
             canvas.save(path)
             paths.append(path)
         return paths
@@ -90,8 +87,8 @@ def main():
                         help="image size used in training (default: 128)")
     parser.add_argument("--checkpoint", type=Path, default=PROJECT_ROOT / "runs/model_ema.pt")
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / "runs/generated.png")
-    parser.add_argument("--data-dir", type=Path, required=True,
-                        help="processed training dataset to check for similar images")
+    parser.add_argument("--data-dir", type=Path,
+                        help="optional processed dataset; enables a diagnostic similarity preview")
     parser.add_argument("--images-file", type=Path,
                         help="reference manifest (default: data-dir/images.txt)")
     args = parser.parse_args()
@@ -99,17 +96,16 @@ def main():
         parser.error("count must be positive and steps must be between 2 and 1000")
     if not math.isfinite(args.cfg_scale) or args.cfg_scale < 0:
         parser.error("cfg-scale must be a finite, non-negative number")
-    if not args.checkpoint.is_file():
-        parser.error(f"checkpoint not found: {args.checkpoint}")
-    images_file = args.images_file or args.data_dir / "images.txt"
-    if not images_file.is_file():
-        parser.error(f"reference manifest not found: {images_file}")
-    dataset = ImageColorDataset(args.data_dir, images_file, augment=False)
-    if not len(dataset):
-        parser.error("reference dataset contains no images")
-    with Image.open(dataset.image_files[0]) as reference:
-        if reference.size != (args.size, args.size):
-            parser.error("reference images must match --size")
+    if args.images_file is not None and args.data_dir is None:
+        parser.error("--images-file requires --data-dir")
+    dataset = None
+    if args.data_dir is not None:
+        from dataset import ImageColorDataset
+
+        images_file = args.images_file or args.data_dir / "images.txt"
+        dataset = ImageColorDataset(args.data_dir, images_file, augment=False)
+        if not len(dataset):
+            parser.error("reference dataset contains no images")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(args.seed)
@@ -143,7 +139,10 @@ def main():
     if evolution is not None:
         for path in evolution.save(samples):
             print(f"Saved DDIM evolution to {path}")
-    save_similarity_preview(pixels, dataset, args.output)
+    if dataset is not None:
+        from similarity import save_similarity_preview
+
+        save_similarity_preview(pixels, dataset, args.output)
 
 
 if __name__ == "__main__":

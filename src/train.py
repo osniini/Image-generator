@@ -4,6 +4,7 @@ Run with: uv run python src/train.py --data-dir <processed-dataset>
 Small-set check: uv run python src/train.py --data-dir <processed-dataset> --val-fraction 0 --max-images 8 --epochs 1000 --sample-every 100 --output-dir runs/overfit8
 Flower experiment: uv run python src/train.py --data-dir data/processed_flowers_64 --epochs 2000 --sample-every 100 --output-dir runs/flowers64
 View learning curves and samples: uv run tensorboard --logdir runs
+The final EMA model is also saved to models/<run-name>.pt after training.
 """
 
 import argparse
@@ -29,16 +30,7 @@ DEFAULT_LR = 0.0001
 DEFAULT_SAMPLE_EVERY = 5
 DEFAULT_LOG_EVERY = 50
 EMA_BETA = 0.995
-SAMPLE_COLORS = torch.tensor([
-    [0.90, 0.15, 0.15],
-    [0.15, 0.35, 0.85],
-    [0.95, 0.85, 0.15],
-    [0.20, 0.70, 0.25],
-    [0.95, 0.95, 0.95],
-    [0.15, 0.15, 0.15],
-    [0.60, 0.40, 0.20],
-    [0.00, 0.00, 0.00],
-])
+SAMPLE_COUNT = 8
 
 
 def save_samples(diffusion, model, noise, colors, path, cfg_scale=2.5):
@@ -119,13 +111,9 @@ def main():
         parser.error("--max-images must be positive")
     if not 0 <= args.val_fraction < 1:
         parser.error("--val-fraction must be in [0, 1)")
-    if args.init_checkpoint is not None and not args.init_checkpoint.is_file():
-        parser.error(f"checkpoint not found: {args.init_checkpoint}")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     images_file = args.data_dir / "images.txt"
-    if not images_file.is_file():
-        parser.error(f"image manifest not found: {images_file}")
     source_dataset = ImageColorDataset(
         data_dir=args.data_dir,
         images_file=images_file,
@@ -148,29 +136,21 @@ def main():
         val_count = min(len(source_dataset) - 1,
                         max(1, round(len(source_dataset) * args.val_fraction)))
         val_indices, train_indices = permutation[:val_count], permutation[val_count:]
-    dataset = Subset(source_dataset, train_indices)
     val_loader = None
     if val_indices:
         val_source = ImageColorDataset(args.data_dir, images_file, augment=False)
         val_loader = DataLoader(Subset(val_source, val_indices), batch_size=BATCH_SIZE,
                                 shuffle=False, num_workers=0, pin_memory=device.type == "cuda")
-    sample_indices = None
-    indices = None
+    if args.max_images is not None and args.max_images > len(train_indices):
+        parser.error(f"--max-images exceeds the training set size ({len(train_indices)})")
+    generator = torch.Generator().manual_seed(args.subset_seed)
+    selected = torch.randperm(len(train_indices), generator=generator)[:args.max_images or SAMPLE_COUNT].tolist()
+    sample_indices = [train_indices[index] for index in selected]
     if args.max_images is not None:
-        if args.max_images > len(train_indices):
-            parser.error(f"--max-images exceeds the training set size ({len(train_indices)})")
-        generator = torch.Generator().manual_seed(args.subset_seed)
-        selected = torch.randperm(len(train_indices), generator=generator)[:args.max_images].tolist()
-        indices = [train_indices[index] for index in selected]
-        train_indices = indices
-        dataset = Subset(source_dataset, indices)
-        sample_indices = (indices * ((len(SAMPLE_COLORS) + len(indices) - 1) // len(indices)))[:len(SAMPLE_COLORS)]
-    else:
-        generator = torch.Generator().manual_seed(args.subset_seed)
-        selected = torch.randperm(len(train_indices), generator=generator)[:len(SAMPLE_COLORS)].tolist()
-        sample_indices = [train_indices[index] for index in selected]
-        sample_indices = (sample_indices * ((len(SAMPLE_COLORS) + len(sample_indices) - 1)
-                                                  // len(sample_indices)))[:len(SAMPLE_COLORS)]
+        train_indices = sample_indices
+    dataset = Subset(source_dataset, train_indices)
+    sample_indices = (sample_indices * ((SAMPLE_COUNT + len(sample_indices) - 1)
+                                      // len(sample_indices)))[:SAMPLE_COUNT]
     dataloader = DataLoader(
         dataset,
         batch_size=BATCH_SIZE,
@@ -191,20 +171,18 @@ def main():
           f"| batch size {dataloader.batch_size} "
           f"| steps/epoch {len(dataloader)} | bf16 autocast {use_bf16}", flush=True)
 
-    args.output_dir.mkdir(parents=True, exist_ok=True)
     sample_dir = args.output_dir / "samples"
-    sample_dir.mkdir(exist_ok=True)
-    if indices is not None:
+    sample_dir.mkdir(parents=True, exist_ok=True)
+    if args.max_images is not None:
         (args.output_dir / "subset_images.txt").write_text(
             "\n".join(str(source_dataset.image_files[index].relative_to(source_dataset.image_dir))
-                      for index in indices) + "\n", encoding="utf-8"
+                      for index in train_indices) + "\n", encoding="utf-8"
         )
     noise = torch.randn(
-        len(SAMPLE_COLORS), 3, image_size, image_size,
+        SAMPLE_COUNT, 3, image_size, image_size,
         generator=torch.Generator().manual_seed(42),
     ).to(device)
-    colors = (source_dataset.colors[sample_indices] if sample_indices is not None
-              else SAMPLE_COLORS).to(device)
+    colors = source_dataset.colors[sample_indices].to(device)
 
     # Keep repeated invocations separate even when reusing an output directory.
     log_dir = args.output_dir / "tensorboard" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -288,11 +266,20 @@ def main():
             if epoch % args.sample_every == 0 or epoch == args.epochs:
                 grid = save_samples(diffusion, ema_model, noise, colors,
                                     sample_dir / f"epoch_{epoch:03d}.png",
-                                    cfg_scale=1.0 if sample_indices is not None else 2.5)
+                                    cfg_scale=1.0)
                 writer.add_image("samples/ema", grid, epoch, dataformats="HWC")
                 torch.save(model.state_dict(), args.output_dir / "model.pt")
                 torch.save(ema_model.state_dict(), args.output_dir / "model_ema.pt")
             writer.flush()
+
+    model_dir = PROJECT_ROOT / "models"
+    model_dir.mkdir(parents=True, exist_ok=True)
+    run_name = (args.data_dir.resolve().name
+                if args.output_dir.resolve() == PROJECT_ROOT / "runs"
+                else args.output_dir.resolve().name)
+    model_path = model_dir / f"{run_name}.pt"
+    torch.save(ema_model.state_dict(), model_path)
+    print(f"Saved final EMA model to {model_path}", flush=True)
 
 if __name__ == "__main__":
     main()

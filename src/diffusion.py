@@ -75,12 +75,9 @@ class Diffusion:
         with torch.autocast(device_type=x.device.type, dtype=torch.bfloat16,
                             enabled=use_bf16):
             if rgb is None or cfg_scale == 1.0:
-                eps = model(x, t, c=rgb, drop_mask=None)
-            else:
-                eps_cond = model(x, t, c=rgb, drop_mask=torch.zeros(x.shape[0], dtype=torch.bool, device=self.device))
-                eps_uncond = model(x, t, c=rgb, drop_mask=torch.ones(x.shape[0], dtype=torch.bool, device=self.device))
-        if rgb is None or cfg_scale == 1.0:
-            return eps.float()
+                return model(x, t, c=rgb, drop_mask=None).float()
+            eps_cond = model(x, t, c=rgb, drop_mask=torch.zeros(x.shape[0], dtype=torch.bool, device=self.device))
+            eps_uncond = model(x, t, c=rgb, drop_mask=torch.ones(x.shape[0], dtype=torch.bool, device=self.device))
         eps_cond = eps_cond.float()
         eps_uncond = eps_uncond.float()
         return eps_uncond + cfg_scale * (eps_cond - eps_uncond)
