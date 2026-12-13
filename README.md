@@ -144,21 +144,17 @@ src/
 
 ### Generated Samples
 
-![Generated butterfly](readme_images/butterfly.png)
+![Generated butterfly](readme_images/butterfly.png)<br>
+*Butterfly — `#ff0000` (red) conditioned*
 
-Butterfly, #ff0000 (red) conditioned
+![Generated flower](readme_images/flower.png)<br>
+*Flower — `#ffff00` (yellow) conditioned*
 
-![Generated flower](readme_images/flower.png)
+![Generated bird](readme_images/bird.png)<br>
+*Bird — unconditional*
 
-Flower, #ffff00 (yellow) conditioned 
-
-![Generated bird](readme_images/bird.png)
-
-Bird, not conditioned
-
-![Generated face](readme_images/face.png)
-
-Face, not conditioned
+![Generated face](readme_images/face.png)<br>
+*Face — unconditional*
 
 ### DDIM Denoising Evolution
 
