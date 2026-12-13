@@ -1,8 +1,8 @@
 """
 Train the color-conditioned diffusion model.
-Run with: uv run python src/train.py --data-dir <processed-dataset>
-Small-set check: uv run python src/train.py --data-dir <processed-dataset> --val-fraction 0 --max-images 8 --epochs 1000 --sample-every 100 --output-dir runs/overfit8
-Flower experiment: uv run python src/train.py --data-dir data/processed_flowers_64 --epochs 2000 --sample-every 100 --output-dir runs/flowers64
+Run with: uv run python src/train.py --data-dir <processed-dataset> --output-dir <run-name>
+Small-set check: uv run python src/train.py --data-dir <processed-dataset> --val-fraction 0 --max-images 8 --epochs 1000 --sample-every 100 --output-dir overfit8
+Flower experiment: uv run python src/train.py --data-dir data/processed_flowers_64 --epochs 2000 --sample-every 100 --output-dir flowers64
 View learning curves and samples: uv run tensorboard --logdir runs
 The final EMA model is also saved to models/<run-name>.pt after training.
 """
@@ -103,8 +103,14 @@ def main():
                         help="initialize model weights from a previous model.pt checkpoint")
     parser.add_argument("--data-dir", type=Path, required=True,
                         help="processed dataset directory containing colors.pt and images.txt")
-    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "runs")
+    parser.add_argument("--output-dir", type=Path, required=True,
+                        help="run output directory (relative paths are placed under runs/)")
     args = parser.parse_args()
+    if not args.output_dir.is_absolute():
+        if args.output_dir.parts[:1] == ("runs",):
+            args.output_dir = PROJECT_ROOT / args.output_dir
+        else:
+            args.output_dir = PROJECT_ROOT / "runs" / args.output_dir
     if args.epochs < 1 or args.sample_every < 1 or args.log_every < 1 or args.lr <= 0:
         parser.error("epochs, sample-every, and log-every must be positive; lr must be greater than zero")
     if args.max_images is not None and args.max_images < 1:
