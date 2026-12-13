@@ -18,7 +18,7 @@ Here $\bar{\alpha}_t$ represents how much of the original signal remains at step
 
 Rather than adding noise step by step, the forward process jumps straight to any timestep $t$ in closed form:
 
-$$x_t = \sqrt{\bar{\alpha}_t}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \epsilon, \qquad \epsilon \sim N(0, I)$$
+$$x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1 - \bar{\alpha}_t} \epsilon, \qquad \epsilon \sim N(0, I)$$
 
 For each training batch:
 1. Sample a random timestep $t \sim \text{Uniform}\{0, \dots, T-1\}$ and Gaussian noise $\epsilon \sim N(0, I)$.
@@ -28,7 +28,7 @@ For each training batch:
    - Inside the U-Net (`src/unet.py`), $t$ (sinusoidal + MLP) and $c$ (MLP) are summed into a 256-dim embedding injected into every ResNet block, with 2D self-attention at the lowest resolutions (16×16 and 8×8).
 4. Minimize the Mean Squared Error between the true noise and the predicted noise:
 
-$$\mathcal{L}(\theta) = \mathbb{E}_{x_0, t, \epsilon}\left[\,\|\epsilon - \epsilon_\theta(x_t, t, c)\|_2^2\,\right]$$
+$$\mathcal{L}(\theta) = \mathbb{E}_{x_0, t, \epsilon}\left[\|\epsilon - \epsilon_\theta(x_t, t, c)\|_2^2\right]$$
 
 5. Maintain an **Exponential Moving Average (EMA)** copy of the weights ($\beta_{\text{EMA}} = 0.995$), which produces cleaner samples than the raw training weights.
 
@@ -44,11 +44,11 @@ $$\tilde{\epsilon}_\theta(x_t, t, c) = \epsilon_\theta(x_t, t, \varnothing) + s 
 
 2. **DDIM Update:** Rearranging the forward equation gives the model's current estimate of the clean image $\hat{x}_0$, clamped to $[-1, 1]$:
 
-$$\hat{x}_0 = \text{clamp}\left(\frac{x_t - \sqrt{1 - \bar{\alpha}_t}\,\tilde{\epsilon}}{\sqrt{\bar{\alpha}_t}},\; -1,\; 1\right)$$
+$$\hat{x}_0 = \text{clamp}\left(\frac{x_t - \sqrt{1 - \bar{\alpha}_t}\tilde{\epsilon}}{\sqrt{\bar{\alpha}_t}}, -1, 1\right)$$
 
    Then DDIM deterministically steps to the previous (less noisy) timestep $t_{\text{prev}}$:
 
-$$x_{t_{\text{prev}}} = \sqrt{\bar{\alpha}_{t_{\text{prev}}}}\,\hat{x}_0 + \sqrt{1 - \bar{\alpha}_{t_{\text{prev}}}}\,\tilde{\epsilon}$$
+$$x_{t_{\text{prev}}} = \sqrt{\bar{\alpha}_{t_{\text{prev}}}}\hat{x}_0 + \sqrt{1 - \bar{\alpha}_{t_{\text{prev}}}}\tilde{\epsilon}$$
 
 3. After the final step at $t = 0$, the clamped $\hat{x}_0$ is mapped from $[-1, 1]$ back to 8-bit RGB `[0, 255]`.
 
