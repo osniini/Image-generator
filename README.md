@@ -44,7 +44,7 @@ $$\tilde{\epsilon}_\theta(x_t, t, c) = \epsilon_\theta(x_t, t, \varnothing) + s 
 
 2. **DDIM Update:** Rearranging the forward equation gives the model's current estimate of the clean image $\hat{x}_0$, clamped to $[-1, 1]$:
 
-$$\hat{x}_0 = \text{clamp}\!\left(\frac{x_t - \sqrt{1 - \bar{\alpha}_t}\,\tilde{\epsilon}}{\sqrt{\bar{\alpha}_t}},\; -1,\; 1\right)$$
+$$\hat{x}_0 = \text{clamp}\left(\frac{x_t - \sqrt{1 - \bar{\alpha}_t}\,\tilde{\epsilon}}{\sqrt{\bar{\alpha}_t}},\; -1,\; 1\right)$$
 
    Then DDIM deterministically steps to the previous (less noisy) timestep $t_{\text{prev}}$:
 
