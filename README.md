@@ -28,7 +28,7 @@ For each training batch:
    - Inside the U-Net (`src/unet.py`), $t$ (sinusoidal + MLP) and $c$ (MLP) are summed into a 256-dim embedding injected into every ResNet block, with 2D self-attention at the lowest resolutions (16×16 and 8×8).
 4. Minimize the Mean Squared Error between the true noise and the predicted noise:
 
-$$\mathcal{L}(\theta) = \mathbb{E}_{x_0, t, \epsilon}\left[\|\epsilon - \epsilon_\theta(x_t, t, c)\|_2^2\right]$$
+$$\mathcal{L}(\theta) = \mathbb{E}_{x_0, t, \epsilon}\left[\lVert\epsilon - \epsilon_\theta(x_t, t, c)\rVert_2^2\right]$$
 
 5. Maintain an **Exponential Moving Average (EMA)** copy of the weights ($\beta_{\text{EMA}} = 0.995$), which produces cleaner samples than the raw training weights.
 
