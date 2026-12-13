@@ -2,6 +2,8 @@
 
 A color-conditioned *pixel-space* diffusion model built from scratch in PyTorch. It uses the same core diffusion mechanics behind Stable Diffusion (DDPM noise-prediction training, a U-Net backbone with self-attention, DDIM sampling, and Classifier-Free Guidance), operating directly on 128×128 RGB images conditioned on a target color.
 
+[Jump to Outputs →](#outputs)
+
 ## Math
 
 ### Noise Schedule
